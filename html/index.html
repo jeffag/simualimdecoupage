@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>SimuAlimDecoupage</title>
+    <meta name="description" content="Démonstration d'une alimentation à découpage (abaisseur et élévateur) : interrupteur commandé, bobine, diode, condensateur (Bac Pro CIEL)." />
+    <meta name="theme-color" content="#0b111c" />
+    <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+    <link rel="stylesheet" href="./css/style.css" />
+    <script>
+      document.documentElement.dataset.theme =
+        localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'sombre' : 'clair');
+    </script>
+  </head>
+  <body>
+    <header class="barre" id="barre">
+      <div class="logo"><img src="./icons/icon.svg" alt="" /><div><b>Simu<em>AlimDecoupage</em></b><span>Alimentation à découpage · démonstration · Bac Pro CIEL</span></div></div>
+      <div class="puces" aria-label="Réglages en cours">
+        <span class="puce"><i>Montage</i><b id="pMontage">—</b></span>
+        <span class="puce"><i>U<sub>e</sub></i><b id="pUe">—</b></span>
+        <span class="puce"><i>Rapport cyclique</i><b id="pAlpha">—</b></span>
+        <span class="puce"><i>U<sub>s</sub> sortie</i><b id="pUs">—</b></span>
+      </div>
+      <nav class="actions">
+        <button type="button" class="bouton-barre theme" id="theme" title="Basculer entre le mode clair et le mode sombre" aria-label="Mode clair ou sombre"><span class="ic-soleil">☀</span><span class="ic-lune">☾</span></button>
+        <a class="bouton-barre lien" href="#mesures">Explications <span aria-hidden="true">↓</span></a>
+        <button type="button" class="bouton-barre plein" id="pleinEcran" title="Afficher le simulateur en plein écran">⛶ Plein écran</button>
+      </nav>
+    </header>
+
+    <section class="scene" id="scene" aria-label="Alimentation à découpage">
+      <div class="console">
+        <div class="poste">
+          <div class="gauche">
+            <div class="schema-cadre">
+              <svg id="schema" viewBox="0 0 960 300" role="img" aria-label="Schéma de principe : source, circuit de commande, interrupteur T, bobine L, diode D, condensateur C, charge R"></svg>
+            </div>
+            <div class="ecran-cadre" id="ecranCadre">
+              <canvas id="ecran" role="img" aria-label="Oscillogrammes : commande de T, tension découpée, courant dans la bobine, tension de sortie"></canvas>
+            </div>
+          </div>
+
+          <div class="commandes" id="commandes">
+            <fieldset class="bloc v1">
+              <legend><span class="pastille"></span>Montage</legend>
+              <label class="radio"><input type="radio" name="type" value="buck" checked /> Abaisseur (step-down, « buck »)</label>
+              <label class="radio"><input type="radio" name="type" value="boost" /> Élévateur (step-up, « boost »)</label>
+            </fieldset>
+
+            <fieldset class="bloc filtre">
+              <legend><span class="pastille"></span>Source et charge</legend>
+              <label class="reglage"><span>Entrée <i>U</i><sub>e</sub></span>
+                <input type="range" id="ue" min="5" max="24" step="1" /><output id="ueVal"></output></label>
+              <label class="reglage"><span>Charge <i>R</i></span>
+                <input type="range" id="res" min="0" max="3" step="1" /><output id="resVal"></output></label>
+            </fieldset>
+
+            <fieldset class="bloc redr">
+              <legend><span class="pastille"></span>Découpage (commande de T)</legend>
+              <label class="reglage"><span>Fréquence <i>f</i></span>
+                <select id="freq">
+                  <option value="0">20 kHz</option>
+                  <option value="1" selected>50 kHz</option>
+                  <option value="2">100 kHz</option>
+                  <option value="3">200 kHz</option>
+                </select>
+              </label>
+              <label class="reglage"><span>Rapport cyclique <i>α</i></span>
+                <input type="range" id="alpha" min="0.1" max="0.9" step="0.05" /><output id="alphaVal"></output></label>
+              <label class="case"><input type="checkbox" id="regul" /> Régulation automatique</label>
+              <label class="reglage"><span>Consigne <i>U</i><sub>s</sub></span>
+                <input type="range" id="consigne" min="1" max="23" step="0.5" /><output id="consigneVal"></output></label>
+            </fieldset>
+
+            <fieldset class="bloc temps">
+              <legend>Temps (ralenti)</legend>
+              <div class="lecture">
+                <button type="button" class="btn rond" id="lire" title="Lecture / pause (barre d'espace)" aria-label="Lecture ou pause">⏸</button>
+                <button type="button" class="btn rond" id="zero" title="Revenir à t = 0" aria-label="Revenir à t = 0">⏮</button>
+                <input type="range" id="temps" min="0" max="4" step="0.0025" aria-label="Temps t" />
+              </div>
+              <label class="reglage"><span>Vitesse</span>
+                <input type="range" id="vitesse" min="0.25" max="2" step="0.25" /><output id="vitesseVal"></output></label>
+              <label class="case petite"><input type="checkbox" id="zoom" /> zoom sur l'ondulation de <i>U</i><sub>s</sub></label>
+            </fieldset>
+          </div>
+        </div>
+
+        <div class="bas">
+          <div class="mesures" id="mesuresBloc" aria-live="polite"></div>
+          <div class="afficheur">
+            <span>À <b id="tTexte">t = 0</b></span>
+            <div class="phase-boite" id="phase"></div>
+          </div>
+        </div>
+      </div>
+      <div class="sous-scene">
+        <p class="raccourcis">
+          <span><span class="legende-phase" style="background:var(--c1)"></span>phase 1 : T fermé, la bobine stocke</span>
+          <span><span class="legende-phase" style="background:var(--c2)"></span>phase 2 : T ouvert, la bobine restitue par D</span>
+          <kbd>Espace</kbd> lecture / pause <kbd>← →</kbd> pas à pas
+        </p>
+        <a class="defiler" href="#mesures">Explications <span aria-hidden="true">⌄</span></a>
+      </div>
+    </section>
+
+    <main class="sections" id="mesures">
+      <div class="titre-section">
+        <h2>Comprendre l'alimentation à découpage</h2>
+        <p>Un interrupteur électronique hache la tension très vite ; une bobine et un condensateur la transforment en tension continue.</p>
+      </div>
+      <div class="grille">
+        <section class="carte c-demi">
+          <h2><span class="num">1</span>Le principe en deux phases</h2>
+          <ol>
+            <li><b>Phase 1 — T fermé</b> : la source fait passer un courant dans la bobine <i>L</i>. Ce courant augmente : la bobine <b>stocke de l'énergie</b> (comme un réservoir qui se remplit).</li>
+            <li><b>Phase 2 — T ouvert</b> : le courant dans une bobine ne peut pas s'arrêter d'un coup. La bobine <b>restitue son énergie</b> : le courant continue à circuler, en passant par la diode <i>D</i>, et diminue.</li>
+            <li>Le <b>condensateur <i>C</i></b> sert de réservoir de sortie : il lisse la tension pour que la charge reçoive une tension presque continue.</li>
+            <li>Le <b>circuit de commande</b> ouvre et ferme <i>T</i> des dizaines de milliers de fois par seconde (20 kHz à 200 kHz) : c'est la <b>MLI</b> (modulation de largeur d'impulsions, PWM en anglais).</li>
+            <li>Si la bobine se vide complètement avant la fin de la période (faible courant de sortie), il apparaît une <b>phase 3</b> où plus rien ne circule dans <i>L</i> : c'est la conduction discontinue.</li>
+          </ol>
+        </section>
+        <section class="carte c-demi">
+          <h2><span class="num">2</span>Abaisseur ou élévateur</h2>
+          <ul>
+            <li><b>Rapport cyclique</b> <i>α</i> = <i>t</i><sub>fermé</sub> / <i>T</i> : la part de la période pendant laquelle <i>T</i> est fermé (entre 0 et 1, ou en %).</li>
+            <li><b>Abaisseur (step-down, buck)</b> : <i>T</i> est en série. La sortie est plus faible que l'entrée : <i>U</i><sub>s</sub> = <i>α</i> × <i>U</i><sub>e</sub>. Exemple : 12 V et <i>α</i> = 50 % donnent 6 V.</li>
+            <li><b>Élévateur (step-up, boost)</b> : <i>T</i> est en parallèle. Quand il s'ouvre, la tension de la bobine s'ajoute à celle de la source : <i>U</i><sub>s</sub> = <i>U</i><sub>e</sub> / (1 − <i>α</i>). Exemple : 12 V et <i>α</i> = 50 % donnent 24 V.</li>
+            <li>Ces formules sont valables quand le courant dans la bobine ne s'annule jamais (conduction continue).</li>
+          </ul>
+        </section>
+        <section class="carte c-demi">
+          <h2><span class="num">3</span>La régulation</h2>
+          <ul>
+            <li>Le circuit de commande <b>mesure la tension de sortie</b> et la compare à une tension de référence (consigne).</li>
+            <li>Si <i>U</i><sub>s</sub> est trop faible, il <b>augmente le rapport cyclique</b> ; si elle est trop forte, il le diminue.</li>
+            <li>Essayez : cochez « Régulation automatique », puis changez <i>U</i><sub>e</sub> ou la charge <i>R</i> : <i>α</i> s'ajuste et <i>U</i><sub>s</sub> reste à la consigne.</li>
+            <li>Dans un vrai montage, ce rôle est tenu par un circuit intégré spécialisé (par exemple SG3524) : oscillateur, comparateur et amplificateur d'erreur.</li>
+          </ul>
+        </section>
+        <section class="carte c-demi">
+          <h2><span class="num">4</span>Pourquoi découper ?</h2>
+          <ul>
+            <li><b>Bon rendement</b> (souvent 80 à 95 %) : l'interrupteur est soit fermé (presque pas de tension à ses bornes), soit ouvert (pas de courant) ; il chauffe très peu. Une alimentation linéaire dissipe l'excédent de tension en chaleur.</li>
+            <li><b>Petits composants</b> : plus la fréquence est élevée, plus la bobine et le condensateur peuvent être petits. C'est pour cela que les chargeurs de téléphone sont si légers.</li>
+            <li><b>Inconvénients</b> : ondulation résiduelle et parasites (CEM) dus aux commutations rapides ; il faut filtrer.</li>
+            <li>Dans cette démonstration, les composants sont parfaits et le temps est très ralenti : une période de découpage dure 20 µs à 50 kHz.</li>
+          </ul>
+        </section>
+      </div>
+      <footer class="pied">
+        D'après la page « Les alimentations à découpage » du site Électronique 3D
+        (<a href="https://www.electronique-3d.fr/Les_alimentations_a_decoupage.html" target="_blank" rel="noopener">electronique-3d.fr</a>).
+      </footer>
+    </main>
+
+    <script type="module" src="./js/app.js"></script>
+  </body>
+</html>
